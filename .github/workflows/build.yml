@@ -26,7 +26,29 @@ jobs:
       - name: Compile FBAlpha2012 Static Library for PS2
         working-directory: fbalpha2012/svn-current/trunk
         run: |
-          make -f makefile.libretro platform=ps2 -j$(nproc)
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
+          
+          # Détection automatique du compilateur EE (ee-gcc ou mips64r5900el-ps2-elf-gcc)
+          if command -v mips64r5900el-ps2-elf-gcc >/dev/null 2>&1; then
+            EE_CC="mips64r5900el-ps2-elf-gcc"
+            EE_CXX="mips64r5900el-ps2-elf-g++"
+            EE_AR="mips64r5900el-ps2-elf-ar"
+          else
+            EE_CC="ee-gcc"
+            EE_CXX="ee-g++"
+            EE_AR="ee-ar"
+          fi
+
+          make -f makefile.libretro platform=ps2 \
+            CC="$EE_CC" \
+            CXX="$EE_CXX" \
+            AR="$EE_AR" \
+            CFLAGS="-O2 -G0 -I$PS2SDK/ee/include -I$PS2SDK/common/include" \
+            CXXFLAGS="-O2 -G0 -I$PS2SDK/ee/include -I$PS2SDK/common/include" \
+            -j$(nproc)
+            
           cp fbalpha2012_libretro_ps2.a ../../../
 
       - name: Clone RetroArch
@@ -64,6 +86,9 @@ jobs:
       - name: Link and Build Final PS2 ELF
         working-directory: RetroArch
         run: |
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
           cp ../fbalpha2012_libretro_ps2.a ./libretro_ps2.a
           make -f Makefile.ps2 -j$(nproc)
           mkdir -p ../output
