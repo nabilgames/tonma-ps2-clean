@@ -24,10 +24,10 @@ jobs:
           git clone --depth 1 https://github.com/libretro/fbalpha2012.git
 
       - name: Compile FBAlpha2012 Static Library for PS2
-        working-directory: fbalpha2012
+        working-directory: fbalpha2012/svn-current/trunk
         run: |
           make -f makefile.libretro platform=ps2 -j$(nproc)
-          cp fbalpha2012_libretro_ps2.a ../
+          cp fbalpha2012_libretro_ps2.a ../../../
 
       - name: Clone RetroArch
         run: |
