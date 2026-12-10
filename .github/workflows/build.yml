@@ -1,0 +1,76 @@
+name: Build PS2 Tonma Autoboot ELF
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ps2-elf:
+    runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apk add --no-cache git make cmake bash python3 patch
+
+      - name: Clone FBAlpha2012 Core
+        run: |
+          git clone --depth 1 https://github.com/libretro/fbalpha2012.git
+
+      - name: Compile FBAlpha2012 Static Library for PS2
+        working-directory: fbalpha2012
+        run: |
+          make -f makefile.libretro platform=ps2 -j$(nproc)
+          cp fbalpha2012_libretro_ps2.a ../
+
+      - name: Clone RetroArch
+        run: |
+          git clone --depth 1 https://github.com/libretro/RetroArch.git
+
+      - name: Patch RetroArch for Direct ISO Autoboot (No Menu)
+        working-directory: RetroArch
+        run: |
+          python3 -c '
+          with open("frontend/frontend.c", "r") as f:
+              code = f.read()
+          
+          target = "int rarch_main(int argc, char *argv[], void *data)"
+          replacement = """int rarch_main(int argc, char *argv[], void *data)
+          {
+             static char *custom_argv[] = { "cdrom0:\\\\SLUS_999.99;1", "cdrom0:\\\\ROMS\\\\LOHT.ZIP" };
+             if (argc <= 1) {
+                argc = 2;
+                argv = custom_argv;
+             }
+             return rarch_main_internal(argc, argv, data);
+          }
+          int rarch_main_internal(int argc, char *argv[], void *data)"""
+          
+          if target in code:
+              code = code.replace(target, replacement, 1)
+              with open("frontend/frontend.c", "w") as f:
+                  f.write(code)
+              print("Patch applique avec succes !")
+          else:
+              raise Exception("Cible introuvable dans frontend.c")
+          '
+
+      - name: Link and Build Final PS2 ELF
+        working-directory: RetroArch
+        run: |
+          cp ../fbalpha2012_libretro_ps2.a ./libretro_ps2.a
+          make -f Makefile.ps2 -j$(nproc)
+          mkdir -p ../output
+          cp retroarchps2.elf ../output/SLUS_999.99
+
+      - name: Upload Compiled ELF Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tonma-PS2-Autoboot-ELF
+          path: output/SLUS_999.99
