@@ -33,11 +33,11 @@ jobs:
           # Détection automatique du compilateur EE (ee-gcc ou mips64r5900el-ps2-elf-gcc)
           if command -v mips64r5900el-ps2-elf-gcc >/dev/null 2>&1; then
             EE_CC="mips64r5900el-ps2-elf-gcc"
-            EE_CXX="mips64r5900el-ps2-elf-g++"
+            EE_CXX="mips64r5900el-ps2-elf-g++ -std=gnu++98 -fpermissive -Wno-write-strings"
             EE_AR="mips64r5900el-ps2-elf-ar"
           else
             EE_CC="ee-gcc"
-            EE_CXX="ee-g++"
+            EE_CXX="ee-g++ -std=gnu++98 -fpermissive -Wno-write-strings"
             EE_AR="ee-ar"
           fi
 
@@ -46,7 +46,7 @@ jobs:
             CXX="$EE_CXX" \
             AR="$EE_AR" \
             CFLAGS="-O2 -G0 -I$PS2SDK/ee/include -I$PS2SDK/common/include" \
-            CXXFLAGS="-O2 -G0 -I$PS2SDK/ee/include -I$PS2SDK/common/include" \
+            CXXFLAGS="-O2 -G0 -std=gnu++98 -fpermissive -Wno-write-strings -I$PS2SDK/ee/include -I$PS2SDK/common/include" \
             -j$(nproc)
             
           cp fbalpha2012_libretro_ps2.a ../../../
@@ -58,10 +58,10 @@ jobs:
       - name: Patch RetroArch for Direct ISO Autoboot (No Menu)
         working-directory: RetroArch
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           with open("frontend/frontend.c", "r") as f:
               code = f.read()
-          
+
           target = "int rarch_main(int argc, char *argv[], void *data)"
           replacement = """int rarch_main(int argc, char *argv[], void *data)
           {
@@ -73,7 +73,7 @@ jobs:
              return rarch_main_internal(argc, argv, data);
           }
           int rarch_main_internal(int argc, char *argv[], void *data)"""
-          
+
           if target in code:
               code = code.replace(target, replacement, 1)
               with open("frontend/frontend.c", "w") as f:
@@ -81,7 +81,7 @@ jobs:
               print("Patch applique avec succes !")
           else:
               raise Exception("Cible introuvable dans frontend.c")
-          '
+          EOF
 
       - name: Link and Build Final PS2 ELF
         working-directory: RetroArch
