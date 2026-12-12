@@ -30,12 +30,19 @@ jobs:
 
       - name: Download Official FBAlpha2012 PS2 Core
         run: |
-          # Récupération automatique de la dernière archive RetroArch_elf.7z sur le serveur Libretro PS2
           LATEST_DATE=$(curl -s https://buildbot.libretro.com/nightly/playstation/ps2/ | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort | tail -n 1)
           echo "Derniere version trouvee : $LATEST_DATE"
-          wget -O RetroArch_elf.7z "https://buildbot.libretro.com/nightly/playstation/ps2/${LATEST_DATE}_RetroArch_elf.7z"
-          7z e RetroArch_elf.7z "*fbalpha2012_libretro_ps2.elf" -r -ooutput/
-          mv output/fbalpha2012_libretro_ps2.elf output/CORE.ELF
+          wget -q -O RetroArch_elf.7z "https://buildbot.libretro.com/nightly/playstation/ps2/${LATEST_DATE}_RetroArch_elf.7z"
+          
+          # Affichage des fichiers FBA disponibles dans l'archive et extraction automatique
+          7z l RetroArch_elf.7z | grep -i "fba" || true
+          7z e RetroArch_elf.7z "*fba*.elf" -r -ooutput/
+          
+          # Sélection du core fbalpha2012 (en évitant les variantes cps1/cps2/neogeo)
+          CORE_FILE=$(ls output/*fba*.elf | grep -v -E "cps|neo" | head -n 1)
+          echo "Core selectionne : $CORE_FILE"
+          mv "$CORE_FILE" output/CORE.ELF
+          rm -f output/*fba*.elf
 
       - name: Create SYSTEM.CNF
         run: |
