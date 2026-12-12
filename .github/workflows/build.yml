@@ -1,4 +1,4 @@
-name: Build PS2 Tonma Autoboot ELF
+name: Build PS2 Tonma Forwarder (Option A)
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 jobs:
-  build-ps2-elf:
+  build-forwarder:
     runs-on: ubuntu-latest
     container:
       image: ps2dev/ps2dev:latest
@@ -15,113 +15,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install tools
         run: |
-          apk add --no-cache git make cmake bash python3 patch
+          apk add --no-cache make wget p7zip
 
-      - name: Clone FBAlpha2012 Core
-        run: |
-          git clone --depth 1 https://github.com/libretro/fbalpha2012.git
-
-      - name: Patch FBAlpha2012 for Modern PS2SDK
-        working-directory: fbalpha2012/svn-current/trunk
-        run: |
-          python3 - << 'EOF'
-          # 1. Ajouter zet.h dans seibusnd.cpp pour BurnTimerAttachZet
-          seibu_path = "src/burn/devices/seibusnd.cpp"
-          with open(seibu_path, "r") as f:
-              content = f.read()
-          if '#include "zet.h"' not in content:
-              content = '#include "zet.h"\n' + content
-              with open(seibu_path, "w") as f:
-                  f.write(content)
-
-          # 2. Ajouter src/burn/snd/zet.cpp dans makefile.libretro s'il est absent
-          mk_path = "makefile.libretro"
-          with open(mk_path, "r") as f:
-              mk = f.read()
-          if "zet.cpp" not in mk:
-              mk = mk.replace("src/burn/devices/seibusnd.cpp", "src/burn/devices/seibusnd.cpp \\\n\tsrc/burn/snd/zet.cpp")
-              with open(mk_path, "w") as f:
-                  f.write(mk)
-          EOF
-
-      - name: Compile FBAlpha2012 Static Library for PS2
-        working-directory: fbalpha2012/svn-current/trunk
+      - name: Compile Mini-Launcher (SLUS_999.99)
         run: |
           export PS2DEV=/usr/local/ps2dev
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
-          
-          # Détection automatique du compilateur EE
-          if command -v mips64r5900el-ps2-elf-gcc >/dev/null 2>&1; then
-            RAW_CC="mips64r5900el-ps2-elf-gcc"
-            RAW_CXX="mips64r5900el-ps2-elf-g++"
-            EE_AR="mips64r5900el-ps2-elf-ar"
-          else
-            RAW_CC="ee-gcc"
-            RAW_CXX="ee-g++"
-            EE_AR="ee-ar"
-          fi
+          make
+          mkdir -p output
+          cp SLUS_999.99 output/
 
-          # Forcer C89 (-std=gnu89) pour unzip.c/ioapi.c et C++98 (-std=gnu++98 -fpermissive) pour le code C++
-          COMMON_FLAGS="-O2 -G0 -include $PS2SDK/common/include/tamtypes.h -I$PS2SDK/ee/include -I$PS2SDK/common/include"
-          EE_CC="$RAW_CC -std=gnu89 $COMMON_FLAGS"
-          EE_CXX="$RAW_CXX -std=gnu++98 -fpermissive -Wno-write-strings $COMMON_FLAGS"
-
-          make -f makefile.libretro platform=ps2 \
-            CC="$EE_CC" \
-            CXX="$EE_CXX" \
-            AR="$EE_AR" \
-            -j$(nproc)
-            
-          cp fbalpha2012_libretro_ps2.a ../../../
-
-      - name: Clone RetroArch
+      - name: Download Official FBAlpha2012 PS2 Core
         run: |
-          git clone --depth 1 https://github.com/libretro/RetroArch.git
+          wget -q https://buildbot.libretro.com/nightly/playstation/ps2/latest/fbalpha2012_libretro_ps2.elf.zip
+          7z x fbalpha2012_libretro_ps2.elf.zip -ooutput/
+          mv output/fbalpha2012_libretro_ps2.elf output/CORE.ELF
 
-      - name: Patch RetroArch for Direct ISO Autoboot (No Menu)
-        working-directory: RetroArch
+      - name: Create SYSTEM.CNF
         run: |
-          python3 - << 'EOF'
-          with open("frontend/frontend.c", "r") as f:
-              code = f.read()
+          printf "BOOT2 = cdrom0:\\SLUS_999.99;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n" > output/SYSTEM.CNF
 
-          target = "int rarch_main(int argc, char *argv[], void *data)"
-          replacement = """int rarch_main(int argc, char *argv[], void *data)
-          {
-             static char *custom_argv[] = { "cdrom0:\\\\SLUS_999.99;1", "cdrom0:\\\\ROMS\\\\LOHT.ZIP" };
-             if (argc <= 1) {
-                argc = 2;
-                argv = custom_argv;
-             }
-             return rarch_main_internal(argc, argv, data);
-          }
-          int rarch_main_internal(int argc, char *argv[], void *data)"""
-
-          if target in code:
-              code = code.replace(target, replacement, 1)
-              with open("frontend/frontend.c", "w") as f:
-                  f.write(code)
-              print("Patch applique avec succes !")
-          else:
-              raise Exception("Cible introuvable dans frontend.c")
-          EOF
-
-      - name: Link and Build Final PS2 ELF
-        working-directory: RetroArch
-        run: |
-          export PS2DEV=/usr/local/ps2dev
-          export PS2SDK=$PS2DEV/ps2sdk
-          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
-          cp ../fbalpha2012_libretro_ps2.a ./libretro_ps2.a
-          make -f Makefile.ps2 -j$(nproc)
-          mkdir -p ../output
-          cp retroarchps2.elf ../output/SLUS_999.99
-
-      - name: Upload Compiled ELF Artifact
+      - name: Upload Ready-to-Build ISO Files
         uses: actions/upload-artifact@v4
         with:
-          name: Tonma-PS2-Autoboot-ELF
-          path: output/SLUS_999.99
+          name: Tonma-PS2-ISO-Files
+          path: output/
