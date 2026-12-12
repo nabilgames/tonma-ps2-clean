@@ -17,7 +17,7 @@ jobs:
 
       - name: Install tools
         run: |
-          apk add --no-cache make wget p7zip
+          apk add --no-cache make wget p7zip curl
 
       - name: Compile Mini-Launcher (SLUS_999.99)
         run: |
@@ -30,8 +30,11 @@ jobs:
 
       - name: Download Official FBAlpha2012 PS2 Core
         run: |
-          wget -q https://buildbot.libretro.com/nightly/playstation/ps2/latest/fbalpha2012_libretro_ps2.elf.zip
-          7z x fbalpha2012_libretro_ps2.elf.zip -ooutput/
+          # Récupération automatique de la dernière archive RetroArch_elf.7z sur le serveur Libretro PS2
+          LATEST_DATE=$(curl -s https://buildbot.libretro.com/nightly/playstation/ps2/ | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort | tail -n 1)
+          echo "Derniere version trouvee : $LATEST_DATE"
+          wget -O RetroArch_elf.7z "https://buildbot.libretro.com/nightly/playstation/ps2/${LATEST_DATE}_RetroArch_elf.7z"
+          7z e RetroArch_elf.7z "*fbalpha2012_libretro_ps2.elf" -r -ooutput/
           mv output/fbalpha2012_libretro_ps2.elf output/CORE.ELF
 
       - name: Create SYSTEM.CNF
