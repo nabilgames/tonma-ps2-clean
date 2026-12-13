@@ -54,7 +54,7 @@ jobs:
           test -n "$LIB_FILE"
           cp "$LIB_FILE" ../RetroArch/libretro_ps2.a
 
-      - name: Patch Makefile.ps2 and Link Final CORE.ELF
+      - name: Patch RetroArch Source and Makefile.ps2 for Autoboot ROM
         working-directory: RetroArch
         run: |
           export PS2DEV=/usr/local/ps2dev
@@ -64,9 +64,29 @@ jobs:
           with open("Makefile.ps2", "r") as f:
               mk = f.read()
           mk = mk.replace("-G0", "-G8")
-          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls\nCXXFLAGS += -G8 -fno-pic -mno-abicalls\nLDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
+          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls -DTONMA_AUTOBOOT_PATH=\\\"cdrom0:/ROMS/LOHT.ZIP\\\"\n"
+          mk += "CXXFLAGS += -G8 -fno-pic -mno-abicalls -DTONMA_AUTOBOOT_PATH=\\\"cdrom0:/ROMS/LOHT.ZIP\\\"\n"
+          mk += "LDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
           with open("Makefile.ps2", "w") as f:
               f.write(mk)
+
+          target = "frontend/drivers/platform_ps2.c"
+          with open(target, "r") as f:
+              src = f.read()
+          if "#include \"../../retroarch.h\"" not in src and "#include \"../../command.h\"" not in src:
+              src = "#include \"../../command.h\"\n" + src
+          hook = """
+          #ifdef TONMA_AUTOBOOT_PATH
+          static void tonma_force_load_rom(void)
+          {
+             command_event(CMD_EVENT_LOAD_CONTENT, NULL);
+          }
+          #endif
+          """
+          if "tonma_force_load_rom" not in src:
+              src = src + "\n" + hook
+          with open(target, "w") as f:
+              f.write(src)
           '
           make -f Makefile.ps2 -j$(nproc)
           cp retroarch_ps2.elf ../output/CORE.ELF
