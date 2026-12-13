@@ -1,29 +1,38 @@
 #include <kernel.h>
 #include <sifrpc.h>
 #include <loadfile.h>
-#include <iopcontrol.h>
 #include <sbv_patches.h>
+#include <iopcontrol.h>
+#include <stdio.h>
+#include <string.h>
 
-int main(int argc, char *argv[])
+static void init_ps2(void)
 {
     SifInitRpc(0);
-
-    // Réinitialisation propre de l'IOP et application des correctifs SBV
-    while (!SifIopReset("", 0)) {};
-    while (!SifIopSync()) {};
+    while (!SifIopReset("", 0)) {}
+    while (!SifIopSync()) {}
     SifInitRpc(0);
     sbv_patch_enable_lmb();
     sbv_patch_disable_prefix_check();
+    SifLoadFileInit();
+}
 
-    // Arguments passés directement au core RetroArch officiel :
-    // argv[0] = chemin de l'exécutable du core
-    // argv[1] = chemin de la ROM arcade sur l'ISO
-    char *exec_args[2];
-    exec_args[0] = "cdrom0:\\CORE.ELF;1";
-    exec_args[1] = "cdrom0:\\ROMS\\LOHT.ZIP";
+int main(int argc, char *argv[])
+{
+    char *args[2];
 
-    // Lancement direct de CORE.ELF avec la ROM en paramètre (sans menu)
-    LoadExecPS2("cdrom0:\\CORE.ELF;1", 2, exec_args);
+    (void)argc;
+    (void)argv;
+
+    init_ps2();
+    SifExitIopHeap();
+    SifLoadFileExit();
+    SifExitRpc();
+
+    args[0] = "cdrom0:\\CORE.ELF;1";
+    args[1] = "cdrom0:\\ROMS\\LOHT.ZIP;1";
+
+    LoadExecPS2("cdrom0:\\CORE.ELF;1", 2, args);
 
     return 0;
 }
