@@ -40,15 +40,15 @@ jobs:
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
           EE_PREFIX=mips64r5900el-ps2-elf
+          PS2_FLAGS="-D__PS2__ -G8 -O2 -fno-pic -mno-abicalls -Wno-error=incompatible-pointer-types"
           make -j$(nproc) \
             CC="${EE_PREFIX}-gcc" \
             CXX="${EE_PREFIX}-g++" \
             AR="${EE_PREFIX}-ar" \
             platform=unix \
             STATIC_LINKING=1 \
-            CFLAGS="-D__PS2__ -G0 -O2 -Wno-error=incompatible-pointer-types"
-          echo "Fichiers generes :"
-          find . -maxdepth 3 \( -name "*.a" -o -name "*.so" -o -name "*.elf" \)
+            CFLAGS="$PS2_FLAGS" \
+            CXXFLAGS="$PS2_FLAGS"
           LIB_FILE=$(find . -maxdepth 3 -name "*mame2000*" \( -name "*.a" -o -name "*.so" \) | head -n 1)
           echo "Archive retenue : $LIB_FILE"
           test -n "$LIB_FILE"
@@ -60,7 +60,9 @@ jobs:
           export PS2DEV=/usr/local/ps2dev
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
-          make -f Makefile.ps2 -j$(nproc)
+          make -f Makefile.ps2 -j$(nproc) \
+            CFLAGS="-G8 -fno-pic -mno-abicalls" \
+            LDFLAGS="-G8 -fno-pic -mno-abicalls -Wl,--relax"
           cp retroarchps2.elf ../output/CORE.ELF
 
       - name: Create SYSTEM.CNF
