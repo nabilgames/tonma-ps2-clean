@@ -17,7 +17,7 @@ jobs:
 
       - name: Install build tools
         run: |
-          apk add --no-cache git make bash
+          apk add --no-cache git make bash python3
 
       - name: Compile Mini-Launcher (SLUS_999.99)
         run: |
@@ -54,15 +54,21 @@ jobs:
           test -n "$LIB_FILE"
           cp "$LIB_FILE" ../RetroArch/libretro_ps2.a
 
-      - name: Link Final CORE.ELF with RetroArch PS2
+      - name: Patch Makefile.ps2 and Link Final CORE.ELF
         working-directory: RetroArch
         run: |
           export PS2DEV=/usr/local/ps2dev
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
-          make -f Makefile.ps2 -j$(nproc) \
-            CFLAGS="-G8 -fno-pic -mno-abicalls" \
-            LDFLAGS="-G8 -fno-pic -mno-abicalls -Wl,--relax"
+          python3 -c '
+          with open("Makefile.ps2", "r") as f:
+              mk = f.read()
+          mk = mk.replace("-G0", "-G8")
+          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls\nCXXFLAGS += -G8 -fno-pic -mno-abicalls\nLDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
+          with open("Makefile.ps2", "w") as f:
+              f.write(mk)
+          '
+          make -f Makefile.ps2 -j$(nproc)
           cp retroarchps2.elf ../output/CORE.ELF
 
       - name: Create SYSTEM.CNF
