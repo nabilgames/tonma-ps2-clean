@@ -1,4 +1,4 @@
-name: Build PS2 Tonma Forwarder (Option A)
+name: Build PS2 Tonma (MAME2000 + Forwarder)
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 jobs:
-  build-forwarder:
+  build-mame2000-ps2:
     runs-on: ubuntu-latest
     container:
       image: ps2dev/ps2dev:latest
@@ -15,9 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install tools
+      - name: Install build tools
         run: |
-          apk add --no-cache make wget p7zip curl
+          apk add --no-cache git make bash
 
       - name: Compile Mini-Launcher (SLUS_999.99)
         run: |
@@ -28,28 +28,28 @@ jobs:
           mkdir -p output
           cp SLUS_999.99 output/
 
-      - name: Download Official Arcade PS2 Core
+      - name: Clone MAME2000 and RetroArch
         run: |
-          LATEST_DATE=$(curl -s https://buildbot.libretro.com/nightly/playstation/ps2/ | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort | tail -n 1)
-          echo "Derniere version trouvee : $LATEST_DATE"
-          wget -q -O RetroArch_elf.7z "https://buildbot.libretro.com/nightly/playstation/ps2/${LATEST_DATE}_RetroArch_elf.7z"
-          
-          # Extraction de tous les .elf dans un dossier temporaire pour inspection
-          mkdir -p temp_cores
-          7z e RetroArch_elf.7z "*.elf" -r -otemp_cores/
-          echo "Liste des cores disponibles :"
-          ls -lh temp_cores/
-          
-          # Sélection du core complet FBAlpha2012 ou FBNeo (compatible Irem M72 / Legend of Hero Tonma)
-          CORE_FILE=$(ls temp_cores/*.elf | grep -iE "fbalpha2012|fbneo" | grep -viE "cps|neo_libretro" | head -n 1)
-          
-          if [ -z "$CORE_FILE" ]; then
-            echo "Aucun core complet FBA/FBNeo trouve dans cette archive."
-            exit 1
-          fi
-          
-          echo "Core selectionne : $CORE_FILE"
-          cp "$CORE_FILE" output/CORE.ELF
+          git clone --depth 1 https://github.com/libretro/mame2000-libretro.git
+          git clone --depth 1 https://github.com/libretro/RetroArch.git
+
+      - name: Compile MAME2000 Core for PS2
+        working-directory: mame2000-libretro
+        run: |
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
+          make platform=ps2 -j$(nproc)
+          cp mame2000_libretro_ps2.a ../RetroArch/libretro_ps2.a
+
+      - name: Link Final CORE.ELF with RetroArch PS2
+        working-directory: RetroArch
+        run: |
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
+          make -f Makefile.ps2 -j$(nproc)
+          cp retroarchps2.elf ../output/CORE.ELF
 
       - name: Create SYSTEM.CNF
         run: |
@@ -58,5 +58,5 @@ jobs:
       - name: Upload Ready-to-Build ISO Files
         uses: actions/upload-artifact@v4
         with:
-          name: Tonma-PS2-ISO-Files
+          name: Tonma-MAME2000-PS2-Files
           path: output/
