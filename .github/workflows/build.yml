@@ -47,8 +47,11 @@ jobs:
             platform=unix \
             STATIC_LINKING=1 \
             CFLAGS="-D__PS2__ -G0 -O2 -Wno-error=incompatible-pointer-types"
-          LIB_FILE=$(find . -name "mame2000_libretro*.a" | head -n 1)
-          echo "Archive statique generee : $LIB_FILE"
+          echo "Fichiers generes :"
+          find . -maxdepth 3 \( -name "*.a" -o -name "*.so" -o -name "*.elf" \)
+          LIB_FILE=$(find . -maxdepth 3 -name "*mame2000*" \( -name "*.a" -o -name "*.so" \) | head -n 1)
+          echo "Archive retenue : $LIB_FILE"
+          test -n "$LIB_FILE"
           cp "$LIB_FILE" ../RetroArch/libretro_ps2.a
 
       - name: Link Final CORE.ELF with RetroArch PS2
