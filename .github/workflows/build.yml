@@ -69,7 +69,7 @@ jobs:
               f.write(mk)
           '
           make -f Makefile.ps2 -j$(nproc)
-          cp retroarchps2.elf ../output/CORE.ELF
+          cp retroarch_ps2.elf ../output/CORE.ELF
 
       - name: Create SYSTEM.CNF
         run: |
