@@ -39,8 +39,17 @@ jobs:
           export PS2DEV=/usr/local/ps2dev
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
-          make platform=ps2 -j$(nproc)
-          cp mame2000_libretro_ps2.a ../RetroArch/libretro_ps2.a
+          EE_PREFIX=mips64r5900el-ps2-elf
+          make -j$(nproc) \
+            CC="${EE_PREFIX}-gcc" \
+            CXX="${EE_PREFIX}-g++" \
+            AR="${EE_PREFIX}-ar" \
+            platform=unix \
+            STATIC_LINKING=1 \
+            CFLAGS="-D__PS2__ -G0 -O2"
+          LIB_FILE=$(find . -name "mame2000_libretro*.a" | head -n 1)
+          echo "Archive statique generee : $LIB_FILE"
+          cp "$LIB_FILE" ../RetroArch/libretro_ps2.a
 
       - name: Link Final CORE.ELF with RetroArch PS2
         working-directory: RetroArch
