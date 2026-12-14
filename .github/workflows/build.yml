@@ -70,40 +70,21 @@ jobs:
           with open("Makefile.ps2", "w") as f:
               f.write(mk)
 
-          target = "frontend/drivers/platform_ps2.c"
-          with open(target, "r") as f:
-              src = f.read()
+          with open("retroarch.c", "r") as f:
+              ra = f.read()
 
-          if "tonma_autoload_once" in src:
-              src = src.split("static void tonma_autoload_once")[0]
-          if "tonma_tick_autoload" in src:
-              src = src.split("static int tonma_boot_frames")[0]
-
-          helper = """
-          #include "../../paths.h"
-
-          static int tonma_boot_frames = 0;
-
-          static void tonma_tick_autoload(void)
+          target_sig = "int rarch_main(int argc, char *argv[], void *data)"
+          override = """int rarch_main(int argc, char *argv[], void *data)
           {
-             if (tonma_boot_frames < 120)
-             {
-                tonma_boot_frames++;
-                if (tonma_boot_frames == 120)
-                {
-                   path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
-                }
-             }
-          }
+             static char *tonma_argv[] = { "cdrom0:/CORE.ELF", "cdrom0:/ROMS/LOHT.ZIP", NULL };
+             argc = 2;
+             argv = tonma_argv;
           """
+          assert target_sig in ra, "Signature rarch_main introuvable"
+          ra = ra.replace(target_sig + "\n{", override, 1)
 
-          if "tonma_tick_autoload" not in src:
-              src = helper + "\n" + src
-              # Injecte uniquement sur les appels (avec parenthèse ouvrante suivie d\x27un argument, pas la définition)
-              src = src.replace("frontend_ps2_exec(NULL", "tonma_tick_autoload();\n   frontend_ps2_exec(NULL")
-
-          with open(target, "w") as f:
-              f.write(src)
+          with open("retroarch.c", "w") as f:
+              f.write(ra)
           '
           make -f Makefile.ps2 -j$(nproc)
           cp retroarch_ps2.elf ../output/CORE.ELF
