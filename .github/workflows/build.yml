@@ -87,7 +87,7 @@ jobs:
                 if (tonma_cnt == 180)
                 {
                    path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
-                   task_push_start_core(NULL);
+                   command_event(CMD_EVENT_RELOAD_CORE, NULL);
                 }
              }
           """
