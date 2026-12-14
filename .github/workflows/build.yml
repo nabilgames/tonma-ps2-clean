@@ -1,4 +1,60 @@
-- name: Patch RetroArch Source and Makefile.ps2 for Autoboot ROM
+name: Build PS2 Tonma (MAME2000 + Forwarder)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-mame2000-ps2:
+    runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          apk add --no-cache git make bash python3
+
+      - name: Compile Mini-Launcher (SLUS_999.99)
+        run: |
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
+          make
+          mkdir -p output
+          cp SLUS_999.99 output/
+
+      - name: Clone MAME2000 and RetroArch
+        run: |
+          git clone --depth 1 https://github.com/libretro/mame2000-libretro.git
+          git clone --depth 1 https://github.com/libretro/RetroArch.git
+
+      - name: Compile MAME2000 Core for PS2
+        working-directory: mame2000-libretro
+        run: |
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
+          EE_PREFIX=mips64r5900el-ps2-elf
+          PS2_FLAGS="-D__PS2__ -G8 -O2 -fno-pic -mno-abicalls -Wno-error=incompatible-pointer-types"
+          make -j$(nproc) \
+            CC="${EE_PREFIX}-gcc" \
+            CXX="${EE_PREFIX}-g++" \
+            AR="${EE_PREFIX}-ar" \
+            platform=unix \
+            STATIC_LINKING=1 \
+            CFLAGS="$PS2_FLAGS" \
+            CXXFLAGS="$PS2_FLAGS"
+          LIB_FILE=$(find . -maxdepth 3 -name "*mame2000*" \( -name "*.a" -o -name "*.so" \) | head -n 1)
+          echo "Archive retenue : $LIB_FILE"
+          test -n "$LIB_FILE"
+          cp "$LIB_FILE" ../RetroArch/libretro_ps2.a
+
+      - name: Patch RetroArch Source and Makefile.ps2 for Autoboot ROM
         working-directory: RetroArch
         run: |
           export PS2DEV=/usr/local/ps2dev
@@ -8,7 +64,9 @@
           with open("Makefile.ps2", "r") as f:
               mk = f.read()
           mk = mk.replace("-G0", "-G8")
-          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls\nCXXFLAGS += -G8 -fno-pic -mno-abicalls\nLDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
+          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls\n"
+          mk += "CXXFLAGS += -G8 -fno-pic -mno-abicalls\n"
+          mk += "LDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
           with open("Makefile.ps2", "w") as f:
               f.write(mk)
 
@@ -16,29 +74,46 @@
           with open(target, "r") as f:
               src = f.read()
 
-          inject = """
-          static void tonma_autoload_once(void)
+          if "tonma_autoload_once" in src:
+              src = src.split("static void tonma_autoload_once")[0]
+
+          helper = """
+          #include "../../command.h"
+          #include "../../paths.h"
+
+          static int tonma_boot_frames = 0;
+
+          static void tonma_tick_autoload(void)
           {
-             static int done = 0;
-             if (!done)
+             if (tonma_boot_frames < 120)
              {
-                done = 1;
-                path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
-                command_event(CMD_EVENT_LOAD_CORE_PERSISTENT, NULL);
-                command_event(CMD_EVENT_LOAD_CONTENT, NULL);
+                tonma_boot_frames++;
+                if (tonma_boot_frames == 120)
+                {
+                   path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
+                   command_event(CMD_EVENT_LOAD_CONTENT, NULL);
+                }
              }
           }
           """
-          if "tonma_autoload_once" not in src:
-              if "#include \"../../command.h\"" not in src:
-                  src = "#include \"../../command.h\"\n" + src
-              if "#include \"../../paths.h\"" not in src:
-                  src = "#include \"../../paths.h\"\n" + src
-              src = src.replace("return;", "tonma_autoload_once();\n   return;")
-              src = src + "\n" + inject
+
+          if "tonma_tick_autoload" not in src:
+              src = helper + "\n" + src
+              if "frontend_ps2_exec(" in src:
+                  src = src.replace("frontend_ps2_exec(", "tonma_tick_autoload();\n   frontend_ps2_exec(")
 
           with open(target, "w") as f:
               f.write(src)
           '
           make -f Makefile.ps2 -j$(nproc)
           cp retroarch_ps2.elf ../output/CORE.ELF
+
+      - name: Create SYSTEM.CNF
+        run: |
+          printf "BOOT2 = cdrom0:\\SLUS_999.99;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n" > output/SYSTEM.CNF
+
+      - name: Upload Ready-to-Build ISO Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tonma-MAME2000-PS2-Files
+          path: output/
