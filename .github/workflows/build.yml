@@ -8,9 +8,7 @@
           with open("Makefile.ps2", "r") as f:
               mk = f.read()
           mk = mk.replace("-G0", "-G8")
-          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls\n"
-          mk += "CXXFLAGS += -G8 -fno-pic -mno-abicalls\n"
-          mk += "LDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
+          mk += "\nCFLAGS += -G8 -fno-pic -mno-abicalls\nCXXFLAGS += -G8 -fno-pic -mno-abicalls\nLDFLAGS += -G8 -fno-pic -mno-abicalls -Wl,--relax\n"
           with open("Makefile.ps2", "w") as f:
               f.write(mk)
 
@@ -18,34 +16,26 @@
           with open(target, "r") as f:
               src = f.read()
 
-          # Nettoie toute injection précédente si présente
-          if "tonma_autoload_once" in src:
-              src = src.split("static void tonma_autoload_once")[0]
-
-          helper = """
-          #include "../../command.h"
-          #include "../../paths.h"
-
-          static int tonma_boot_frames = 0;
-
-          static void tonma_tick_autoload(void)
+          inject = """
+          static void tonma_autoload_once(void)
           {
-             if (tonma_boot_frames < 120)
+             static int done = 0;
+             if (!done)
              {
-                tonma_boot_frames++;
-                if (tonma_boot_frames == 120)
-                {
-                   path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
-                   command_event(CMD_EVENT_LOAD_CONTENT, NULL);
-                }
+                done = 1;
+                path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
+                command_event(CMD_EVENT_LOAD_CORE_PERSISTENT, NULL);
+                command_event(CMD_EVENT_LOAD_CONTENT, NULL);
              }
           }
           """
-
-          if "tonma_tick_autoload" not in src:
-              src = helper + "\n" + src
-              if "frontend_ps2_exec(" in src:
-                  src = src.replace("frontend_ps2_exec(", "tonma_tick_autoload();\n   frontend_ps2_exec(")
+          if "tonma_autoload_once" not in src:
+              if "#include \"../../command.h\"" not in src:
+                  src = "#include \"../../command.h\"\n" + src
+              if "#include \"../../paths.h\"" not in src:
+                  src = "#include \"../../paths.h\"\n" + src
+              src = src.replace("return;", "tonma_autoload_once();\n   return;")
+              src = src + "\n" + inject
 
           with open(target, "w") as f:
               f.write(src)
