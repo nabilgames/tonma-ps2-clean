@@ -61,6 +61,8 @@ jobs:
           export PS2SDK=$PS2DEV/ps2sdk
           export PATH=$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PS2SDK/bin
           python3 -c '
+          import re
+
           with open("Makefile.ps2", "r") as f:
               mk = f.read()
           mk = mk.replace("-G0", "-G8")
@@ -70,21 +72,30 @@ jobs:
           with open("Makefile.ps2", "w") as f:
               f.write(mk)
 
-          with open("retroarch.c", "r") as f:
-              ra = f.read()
+          with open("runloop.c", "r") as f:
+              rl = f.read()
 
-          target_sig = "int rarch_main(int argc, char *argv[], void *data)"
-          override = """int rarch_main(int argc, char *argv[], void *data)
+          m = re.search(r"^(int\s+runloop_iterate\s*\([^)]*\))\s*\n\{", rl, re.M)
+          if m:
+              print("Trouve:", m.group(1))
+              hook = m.group(1) + """
           {
-             static char *tonma_argv[] = { "cdrom0:/CORE.ELF", "cdrom0:/ROMS/LOHT.ZIP", NULL };
-             argc = 2;
-             argv = tonma_argv;
+             static int tonma_cnt = 0;
+             if (tonma_cnt < 180)
+             {
+                tonma_cnt++;
+                if (tonma_cnt == 180)
+                {
+                   path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
+                   task_push_start_core(NULL);
+                }
+             }
           """
-          assert target_sig in ra, "Signature rarch_main introuvable"
-          ra = ra.replace(target_sig + "\n{", override, 1)
-
-          with open("retroarch.c", "w") as f:
-              f.write(ra)
+              rl = rl[:m.start()] + hook + rl[m.end():]
+              with open("runloop.c", "w") as f:
+                  f.write(rl)
+          else:
+              print("ATTENTION: runloop_iterate non trouve dans runloop.c")
           '
           make -f Makefile.ps2 -j$(nproc)
           cp retroarch_ps2.elf ../output/CORE.ELF
