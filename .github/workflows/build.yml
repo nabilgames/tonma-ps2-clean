@@ -76,9 +76,10 @@ jobs:
 
           if "tonma_autoload_once" in src:
               src = src.split("static void tonma_autoload_once")[0]
+          if "tonma_tick_autoload" in src:
+              src = src.split("static int tonma_boot_frames")[0]
 
           helper = """
-          #include "../../command.h"
           #include "../../paths.h"
 
           static int tonma_boot_frames = 0;
@@ -91,7 +92,6 @@ jobs:
                 if (tonma_boot_frames == 120)
                 {
                    path_set(RARCH_PATH_CONTENT, "cdrom0:/ROMS/LOHT.ZIP");
-                   command_event(CMD_EVENT_LOAD_CONTENT, NULL);
                 }
              }
           }
@@ -99,8 +99,8 @@ jobs:
 
           if "tonma_tick_autoload" not in src:
               src = helper + "\n" + src
-              if "frontend_ps2_exec(" in src:
-                  src = src.replace("frontend_ps2_exec(", "tonma_tick_autoload();\n   frontend_ps2_exec(")
+              # Injecte uniquement sur les appels (avec parenthèse ouvrante suivie d\x27un argument, pas la définition)
+              src = src.replace("frontend_ps2_exec(NULL", "tonma_tick_autoload();\n   frontend_ps2_exec(NULL")
 
           with open(target, "w") as f:
               f.write(src)
